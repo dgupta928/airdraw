@@ -1,0 +1,130 @@
+<!doctype html>
+<!--
+  index.html - layout of the AirDraw web app.
+  Left: the drawing board (three stacked canvases) with Undo / Clear / Upload /
+  Full screen / Save and the live squeeze bar under it.
+  Right: cards for Brush (colors, width), Movement (Air mouse / Direct, calibrate,
+  Set directions, sensitivity, speed boost), Squeeze (MyoWare or keyboard,
+  sensitivity, calibrate) and Live data (raw numbers for debugging).
+  All the behavior is in app.js, all the looks are in style.css.
+-->
+<html lang="en" data-theme="auto">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>AirDraw</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand"><span class="logo"></span>AirDraw</div>
+  <div class="now">
+    <span id="nowSwatch" class="now-swatch"></span>
+    <span id="nowName">Ink</span>
+    <span id="penChip" class="chip">pen up</span>
+  </div>
+  <span id="conn" class="chip bad">connecting…</span>
+</header>
+
+<main>
+  <div class="paper-wrap">
+    <div id="board">
+      <div id="stage">
+        <div id="wizard" class="wizard hidden"></div>
+        <div id="toast" class="toast hidden"></div>
+        <div id="dropHint" class="drop-hint hidden">Drop the image to put it on the board</div>
+        <canvas id="bg" width="1200" height="800"></canvas>
+        <canvas id="draw" width="1200" height="800"></canvas>
+        <canvas id="overlay" width="1200" height="800"></canvas>
+      </div>
+      <div class="fs-bar">
+        <div class="pill"><span id="fsSwatch" class="now-swatch"></span><span id="fsName">Ink</span><span id="fsPen" class="chip">pen up</span><span id="fsConn" class="chip bad">offline</span></div>
+        <button id="btnExitFs" class="tool">Exit full screen <kbd>Esc</kbd></button>
+      </div>
+    </div>
+    <div class="dock">
+      <button id="btnUndo" class="tool" title="Undo"><svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg>Undo</button>
+      <span class="clear-wrap"><span id="clearMenu" class="clear-menu hidden"><button id="clearInk" class="tool">Ink only</button><button id="clearAll" class="tool">Everything</button></span><button id="btnClear" class="tool" title="Clear"><svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>Clear</button></span>
+      <button id="btnUpload" class="tool" title="Put a picture on the board (or drag one in, or paste)"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/></svg>Upload</button>
+      <input type="file" id="fileIn" accept="image/png,image/jpeg,image/gif,image/webp,image/svg+xml,image/*" class="hidden">
+      <button id="btnFs" class="tool" title="Full screen (F)"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>Full screen</button>
+      <button id="btnSave" class="tool" title="Save PNG"><svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Save</button>
+      <div class="meter" title="Squeeze"><span>Squeeze</span><div class="bar"><div id="meterFill"></div><i class="mark down"></i><i class="mark up"></i></div></div>
+    </div>
+  </div>
+
+  <aside>
+    <section class="card">
+      <h2>Brush</h2>
+      <div id="swatches" class="swatches"></div>
+      <div class="row">
+        <label class="custom" title="Custom color"><input type="color" id="color" value="#1b1f3b"><span>Custom</span></label>
+        <label class="grow">Width <input type="range" id="width" min="1" max="40" value="6"></label>
+        <span id="widthDot" class="width-dot"></span>
+      </div>
+      <p class="hint">On the glove: tap = eraser, double tap = next color. Hold the button to open the color wheel, point at a color and let go to pick it. Let go in the middle to cancel.</p>
+    </section>
+
+    <section class="card">
+      <h2>Movement</h2>
+      <div class="seg" id="modeSeg">
+        <button data-mode="air">Air mouse</button>
+        <button data-mode="direct">Direct</button>
+      </div>
+      <select id="mode" class="hidden">
+        <option value="air">Air mouse</option>
+        <option value="direct">Direct</option>
+      </select>
+      <p id="modeNote" class="hint"></p>
+      <div class="row">
+        <button id="btnNeutral" class="btn">Calibrate neutral</button>
+        <button id="btnDirs" class="btn">Set directions</button>
+      </div>
+      <label>Sensitivity <input type="range" id="gain" min="1" max="100" value="45"> <span id="gainVal" class="val"></span></label>
+      <div class="row checks">
+        <label class="check"><input type="checkbox" id="invX"> Flip left/right</label>
+        <label class="check"><input type="checkbox" id="invY"> Flip up/down</label>
+      </div>
+      <label id="boostRow">Speed boost <input type="range" id="boost" min="0" max="100" step="10" value="50"> <span id="boostVal" class="val"></span></label>
+      <p class="hint">Speed boost: 0 = steady, 100 = fast flicks go extra far (how it was yesterday).</p>
+    </section>
+
+    <section class="card">
+      <h2>Squeeze</h2>
+      <div class="seg">
+        <label><input type="radio" name="src" value="emg" checked><span>MyoWare</span></label>
+        <label><input type="radio" name="src" value="kbd"><span>Keyboard</span></label>
+      </div>
+      <p id="srcNote" class="hint hidden">No muscle signal, so it switched to Keyboard test mode.</p>
+      <div id="kbdControls" class="hidden">
+        <p class="hint">Hold <kbd>Space</kbd> or the button below to draw.</p>
+        <button id="btnDraw" class="draw">Hold to draw</button>
+      </div>
+      <label>Squeeze sensitivity <input type="range" id="sens" min="1" max="10" step="1" value="7"> <span id="sensVal" class="val"></span></label>
+      <p class="hint">Higher = a lighter squeeze draws. The two lines on the squeeze bar show where the pen goes down and up.</p>
+      <button id="btnFlex" class="btn">Calibrate squeeze</button>
+      <p id="calMsg" class="hint warn hidden">Calibrating: stay relaxed, then make a fist at the high beep.</p>
+    </section>
+
+    <details class="card">
+      <summary>Live data</summary>
+      <div class="readout">
+        <div>Pitch <b id="vP">–</b></div>
+        <div>Roll <b id="vR">–</b></div>
+        <div>Squeeze <b id="vF">–</b></div>
+        <div>Raw ADC <b id="vRaw">–</b></div>
+        <div>Mode <b id="vE">–</b></div>
+        <div>Pen <b id="vPen">–</b></div>
+        <div>Source <b id="vSrc">–</b></div>
+        <div>MyoWare <b id="vEmg">–</b></div>
+        <div>Sweep L/R <b id="vYr">–</b></div>
+        <div>Sweep U/D <b id="vPr">–</b></div>
+        <div>Latency <b id="vLat">–</b></div>
+        <div>Updates <b id="vRate">–</b></div>
+      </div>
+    </details>
+  </aside>
+</main>
+<script src="app.js"></script>
+</body>
+</html>
